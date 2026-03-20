@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Complete the Words - 智能学习版</title>
+    <style>
+        :root { --primary: #4a90e2; --success: #28a745; --error: #dc3545; --bg: #f4f7f9; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); position: relative; }
+        
+        /* 目录表格样式 */
+        h1 { text-align: center; color: var(--primary); }
+        .menu-table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; }
+        .menu-table th, .menu-table td { padding: 15px; text-align: left; border-bottom: 1px solid #eee; }
+        .menu-table th { background: #fcfcfc; color: #666; font-weight: 600; }
+        .menu-table tr:hover { background: #f9fbff; cursor: pointer; }
+        .accuracy-badge { padding: 4px 10px; border-radius: 12px; font-size: 0.9rem; font-weight: bold; }
+        .acc-high { background: #e8f5e9; color: #2e7d32; }
+        .acc-none { background: #eee; color: #999; }
+
+        /* 练习页样式 */
+        #timer { position: absolute; top: 20px; right: 30px; font-weight: bold; color: var(--primary); background: #eef5ff; padding: 5px 12px; border-radius: 15px; font-variant-numeric: tabular-nums; }
+        .hidden { display: none; }
+        .passage { font-size: 1.15rem; line-height: 2.8; margin: 25px 0; text-align: justify; }
+        .word-group { display: inline-flex; align-items: baseline; }
+        .char-input { width: 16px; height: 22px; border: none; border-bottom: 2px solid #bbb; margin: 0 1px; text-align: center; font-size: 1.1rem; outline: none; color: var(--primary); padding: 0; background: transparent; }
+        .char-input.correct { border-bottom-color: var(--success); color: var(--success); }
+        .char-input.wrong { border-bottom-color: var(--error); color: var(--error); }
+
+        /* 答案区样式 */
+        .answer-area { margin-top: 30px; padding: 20px; background: #f8f9fa; border-radius: 8px; border-left: 5px solid var(--primary); }
+        .answer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-top: 10px; }
+        .ans-item { font-size: 1rem; color: #555; }
+
+        .nav-tools { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        button { border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: opacity 0.2s; }
+        .btn-main { background: var(--primary); color: white; }
+        .btn-next { background: var(--success); color: white; }
+        .btn-back { background: #6c757d; color: white; margin-bottom: 15px; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="home-page">
+        <h1>练习目录</h1>
+        <table class="menu-table">
+            <thead>
+                <tr>
+                    <th style="width: 80px;">题号</th>
+                    <th>话题内容</th>
+                    <th style="width: 120px;">最高正确率</th>
+                </tr>
+            </thead>
+            <tbody id="menu-body"></tbody>
+        </table>
+    </div>
+
+    <div id="quiz-page" class="hidden">
+        <div id="timer">⏱ 00:00</div>
+        <button class="btn-back" onclick="showHome()">← 返回目录</button>
+        <h2 id="quiz-title"></h2>
+        <div class="passage" id="quiz-content"></div>
+
+        <div class="nav-tools">
+            <div id="score-result" style="font-size: 1.4rem; font-weight: bold; color: var(--primary);"></div>
+            <div>
+                <button id="submit-btn" class="btn-main" onclick="checkScore()">提交答案</button>
+                <button id="next-btn" class="btn-next hidden" onclick="goNext()">下一题 →</button>
+            </div>
+        </div>
+
+        <div id="answer-review" class="answer-area hidden">
+            <strong>正确答案回顾：</strong>
+            <div class="answer-grid" id="answer-grid"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const quizData = [
+        {
+            id: 1,
+            title: "History of South Pacific",
+            template: "The history of the South Pacific is marked by diverse cultures and significant events. Indigenous popul{0} developed com{1} societies wi{2} rich tradi{3} and soc{4} structures. T{5} region's poli{6} and econ{7} landscapes exper{8} profound cha{9} following colonization by Europeans. Studying this history allows for a greater understanding of cultural interactions and the ongoing effects of historical events on contemporary South Pacific societies. Traditional navigation techniques using stars and ocean swells enabled remarkable voyaging achievements, while contemporary movements focus on cultural preservation, language revitalization, and addressing climate change impacts on island nations.",
+            items: [
+                { prefix: "popul", answer: "ations", gapCount: 6 },
+                { prefix: "com", answer: "plex", gapCount: 4 },
+                { prefix: "wi", answer: "th", gapCount: 2 },
+                { prefix: "tradi", answer: "tions", gapCount: 5 },
+                { prefix: "soc", answer: "ial", gapCount: 3 },
+                { prefix: "T", answer: "he", gapCount: 2 },
+                { prefix: "poli", answer: "tical", gapCount: 5 },
+                { prefix: "econ", answer: "omic", gapCount: 4 },
+                { prefix: "exper", answer: "ienced", gapCount: 6 },
+                { prefix: "cha", answer: "nges", gapCount: 4 }
+            ]
+        },
+        {
+            id: 2,
+            title: "Tigers Behavior",
+            template: "Tigers are solitary animals known for their territorial behavior; males use scent markings and vocalizations to define their territories. Each ma{0} tiger estab{1} control ov{2} a la{3} territory span{4} several squ{5} miles a{6} patrols t{7} area regu{8} to lo{9} for prey and maintain dominance. This behavior helps reduce conflicts over prey, but tigers are known to fiercely defend their territory from intruders when necessary. Often hunting at night, tigers use stealth and their excellent night vision to their advantage.",
+            items: [
+                { prefix: "ma", answer: "le", gapCount: 2 },
+                { prefix: "estab", answer: "lishes", gapCount: 6 },
+                { prefix: "ov", answer: "er", gapCount: 2 },
+                { prefix: "la", answer: "rge", gapCount: 3 },
+                { prefix: "span", answer: "ning", gapCount: 4 },
+                { prefix: "squ", answer: "are", gapCount: 3 },
+                { prefix: "a", answer: "nd", gapCount: 2 },
+                { prefix: "t", answer: "he", gapCount: 2 },
+                { prefix: "regu", answer: "larly", gapCount: 5 },
+                { prefix: "lo", answer: "ok", gapCount: 2 }
+            ]
+        },
+        {
+            id: 3,
+            title: "Photoperiodism",
+            template: "The reaction of plants and animals to sunlight and seasonal changes, known as photoperiodism or seasonality, is vital to many biological and behavioral processes. Photoperiods, toge{0} with tempe{1} changes, imp{2} seasonal migr{3}, mating rit{4}, and hiber{5}. In ma{6} birds, hor{7} levels incr{8} in spr{9}, which leads to an increase in singing frequency in males and mating behaviors. Photoperiodism allows plants and animals to respond to changes in the environment associated with changing seasons and varying day length.",
+            items: [
+                { prefix: "toge", answer: "ther", gapCount: 4 },
+                { prefix: "tempe", answer: "rature", gapCount: 6 },
+                { prefix: "imp", answer: "act", gapCount: 3 },
+                { prefix: "migr", answer: "ation", gapCount: 5 },
+                { prefix: "rit", answer: "uals", gapCount: 4 },
+                { prefix: "hiber", answer: "nation", gapCount: 6 },
+                { prefix: "ma", answer: "ny", gapCount: 2 },
+                { prefix: "hor", answer: "mone", gapCount: 4 },
+                { prefix: "incr", answer: "ease", gapCount: 4 },
+                { prefix: "spr", answer: "ing", gapCount: 3 }
+            ]
+        },
+        {
+            id: 4,
+            title: "Tectonic Plates",
+            template: "Tectonic plates are large pieces of Earth's outer shell that move slowly over the planet's surface, and their study is fundamental in understanding Earth's geological activity. These plates fit toge{0} much li{1} a jig{2} puzzle a{3} constantly sh{4}, causing earth{5}, the form{6} of moun{7}, and volc{8} eruptions. Scien{9} analyze these movements to better understand natural disasters and how Earth's surface changes over time. Advances in this field have significantly improved our ability to monitor and prepare for natural disasters as well as to mitigate their impacts.",
+            items: [
+                { prefix: "toge", answer: "ther", gapCount: 4 },
+                { prefix: "li", answer: "ke", gapCount: 2 },
+                { prefix: "jig", answer: "saw", gapCount: 3 },
+                { prefix: "a", answer: "nd", gapCount: 2 },
+                { prefix: "sh", answer: "ift", gapCount: 3 },
+                { prefix: "earth", answer: "quakes", gapCount: 6 },
+                { prefix: "form", answer: "ation", gapCount: 5 },
+                { prefix: "moun", answer: "tains", gapCount: 5 },
+                { prefix: "volc", answer: "anic", gapCount: 4 },
+                { prefix: "Scien", answer: "tists", gapCount: 5 }
+            ]
+        },
+        {
+            id: 5,
+            title: "Pottery Craft",
+            template: "Pottery is an ancient craft that involves shaping and firing clay in special wood-fired ovens (kilns) to create functional and decorative objects. Early po{0} were sha{1} by ha{2} and hea{3} in sim{4} kilns, prod{5} ceramics th{6} lasted lon{7}. As soci{8} developed, techn{9} became more refined, with different cultures creating distinct styles. Over time, pottery evolved into both a practical craft and a significant form of artistic and cultural expression. Pottery has been practiced by cultures worldwide, reflecting their unique artistic traditions and functional needs.",
+            items: [
+                { prefix: "po", answer: "ts", gapCount: 2 },
+                { prefix: "sha", answer: "ped", gapCount: 3 },
+                { prefix: "ha", answer: "nd", gapCount: 2 },
+                { prefix: "hea", answer: "ted", gapCount: 3 },
+                { prefix: "sim", answer: "ple", gapCount: 3 },
+                { prefix: "prod", answer: "ucing", gapCount: 5 },
+                { prefix: "th", answer: "at", gapCount: 2 },
+                { prefix: "lon", answer: "ger", gapCount: 3 },
+                { prefix: "soci", answer: "eties", gapCount: 5 },
+                { prefix: "techn", answer: "iques", gapCount: 5 }
+            ]
+        }
+    ];
+
+    let currentIdx = 0;
+    let timer;
+    let startTime;
+    let scores = JSON.parse(localStorage.getItem('quiz_scores') || '{}');
+
+    // 初始化目录
+    function renderMenu() {
+        const tbody = document.getElementById('menu-body');
+        tbody.innerHTML = '';
+        quizData.forEach((data, index) => {
+            const tr = document.createElement('tr');
+            const score = scores[data.id] || 0;
+            const badgeClass = scores[data.id] !== undefined ? 'acc-high' : 'acc-none';
+            
+            tr.innerHTML = `
+                <td>${data.id}</td>
+                <td>${data.title}</td>
+                <td><span class="accuracy-badge ${badgeClass}">${score}/10</span></td>
+            `;
+            tr.onclick = () => startQuiz(index);
+            tbody.appendChild(tr);
+        });
+    }
+
+    function startQuiz(index) {
+        currentIdx = index;
+        const data = quizData[index];
+        document.getElementById('home-page').classList.add('hidden');
+        document.getElementById('quiz-page').classList.remove('hidden');
+        document.getElementById('answer-review').classList.add('hidden');
+        document.getElementById('next-btn').classList.add('hidden');
+        document.getElementById('submit-btn').classList.remove('hidden');
+        document.getElementById('score-result').innerText = "";
+        document.getElementById('quiz-title').innerText = `练习 ${data.id}: ${data.title}`;
+        
+        let html = data.template;
+        data.items.forEach((item, i) => {
+            let inputs = `<span class="word-group"><span style="font-weight:500">${item.prefix}</span>`;
+            for(let c=0; c<item.gapCount; c++) {
+                inputs += `<input type="text" maxlength="1" class="char-input" data-ans-idx="${i}">`;
+            }
+            inputs += `</span>`;
+            html = html.replace(`${item.prefix}{${i}}`, inputs);
+        });
+        document.getElementById('quiz-content').innerHTML = html;
+        
+        setupInputs();
+        startTime = Date.now();
+        timer = setInterval(updateTimer, 1000);
+    }
+
+    function setupInputs() {
+        const ins = Array.from(document.querySelectorAll('.char-input'));
+        ins.forEach((el, i) => {
+            el.oninput = () => { if(el.value && i < ins.length-1) ins[i+1].focus(); };
+            el.onkeydown = (e) => { if(e.key==='Backspace' && !el.value && i>0) ins[i-1].focus(); };
+        });
+    }
+
+    function updateTimer() {
+        const s = Math.floor((Date.now() - startTime)/1000);
+        document.getElementById('timer').innerText = `⏱ ${Math.floor(s/60).toString().padStart(2,'0')}:${(s%60).toString().padStart(2,'0')}`;
+    }
+
+    function checkScore() {
+        clearInterval(timer);
+        const data = quizData[currentIdx];
+        let correctCount = 0;
+        const grid = document.getElementById('answer-grid');
+        grid.innerHTML = '';
+
+        data.items.forEach((item, i) => {
+            const inputs = document.querySelectorAll(`.char-input[data-ans-idx="${i}"]`);
+            const userStr = Array.from(inputs).map(input => input.value).join('');
+            const isCorrect = userStr.toLowerCase() === item.answer.toLowerCase();
+            
+            if(isCorrect) correctCount++;
+            inputs.forEach(el => el.classList.add(isCorrect ? 'correct' : 'wrong'));
+
+            // 填充答案回顾
+            const div = document.createElement('div');
+            div.className = 'ans-item';
+            div.innerHTML = `${i+1}. <strong>${item.prefix}${item.answer}</strong>`;
+            grid.appendChild(div);
+        });
+
+        document.getElementById('score-result').innerText = `得分: ${correctCount} / 10`;
+        document.getElementById('answer-review').classList.remove('hidden');
+        document.getElementById('submit-btn').classList.add('hidden');
+        if(currentIdx < quizData.length - 1) document.getElementById('next-btn').classList.remove('hidden');
+
+        // 保存成绩
+        if(!scores[data.id] || correctCount > scores[data.id]) {
+            scores[data.id] = correctCount;
+            localStorage.setItem('quiz_scores', JSON.stringify(scores));
+        }
+    }
+
+    function goNext() {
+        startQuiz(currentIdx + 1);
+    }
+
+    function showHome() {
+        clearInterval(timer);
+        document.getElementById('home-page').classList.remove('hidden');
+        document.getElementById('quiz-page').classList.add('hidden');
+        renderMenu();
+    }
+
+    window.onload = renderMenu;
+</script>
+</body>
+</html>
